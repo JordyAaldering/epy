@@ -2,6 +2,8 @@
 use derive_builder::Builder;
 use ordermap::{OrderMap, ordermap};
 
+use crate::tikzir::Dimension::Pt;
+
 #[derive(Clone, Debug)]
 pub struct TikzPicture {
     ax0: Axis,
@@ -154,14 +156,41 @@ pub struct Axis {
 }
 
 impl Axis {
-    pub fn label<S>(mut self, at: Cs, label: S, anchor: Option<Anchor>) -> Self
+    pub fn label<S>(mut self, at: Cs, label: S) -> Self
     where
         S: Into<String>,
     {
         let style = StyleBuilder::default()
-            .anchor(anchor.unwrap_or(Anchor::SouthWest))
+            // .anchor(Anchor::SouthWest)
             .inner_xsep(Dimension::Em(0.0))
             .inner_ysep(Dimension::Em(0.1))
+            .build()
+            .unwrap();
+        self.data.push(AxisElement::Node { style, at, label: label.into() });
+        self
+    }
+
+    pub fn label_at<S>(mut self, at: Cs, label: S, anchor: Anchor, offset: Dimension) -> Self
+    where
+        S: Into<String>,
+    {
+        let (offset_x, offset_y) = match anchor {
+            Anchor::North => (offset, Dimension::Pt(0.0)),
+            Anchor::East => (Dimension::Pt(0.0), offset),
+            Anchor::South => (-offset, Dimension::Pt(0.0)),
+            Anchor::West => (Dimension::Pt(0.0), -offset),
+            Anchor::NorthEast | Anchor::OuterNorthEast => (offset.clone(), offset),
+            Anchor::NorthWest | Anchor::OuterNorthWest => (offset.clone(), -offset),
+            Anchor::SouthEast | Anchor::OuterSouthEast => (-offset.clone(), offset),
+            Anchor::SouthWest | Anchor::OuterSouthWest => (-offset.clone(), -offset),
+        };
+
+        let style = StyleBuilder::default()
+            .anchor(anchor)
+            .inner_xsep(Dimension::Em(0.0))
+            .inner_ysep(Dimension::Em(0.1))
+            .xshift(offset_x)
+            .yshift(offset_y)
             .build()
             .unwrap();
         self.data.push(AxisElement::Node { style, at, label: label.into() });
@@ -1124,6 +1153,8 @@ pub enum Dimension {
 }
 
 impl Dimension {
+    pub const ZERO: Self = Pt(0.0);
+
     pub fn render(&self) -> String {
         use Dimension::*;
         match self {
@@ -1139,6 +1170,35 @@ impl Dimension {
             Em(v) => format!("{}em", v),
             Ex(v) => format!("{}ex", v),
             Code(c) => c.clone(),
+        }
+    }
+}
+
+impl std::ops::Neg for Dimension {
+    type Output = Self;
+
+    fn neg(self) -> Self::Output {
+        use Dimension::*;
+        match self {
+            Pt(v) => Pt(-v),
+            Pc(v) => Pc(-v),
+            In(v) => In(-v),
+            Bp(v) => Bp(-v),
+            Cm(v) => Cm(-v),
+            Mm(v) => Mm(-v),
+            Dd(v) => Dd(-v),
+            Cc(v) => Cc(-v),
+            Sp(v) => Sp(-v),
+            Em(v) => Em(-v),
+            Ex(v) => Ex(-v),
+            Code(c) => {
+                // If c matches `-(<string>)`, replace it with just the string
+                if let Some(stripped) = c.strip_prefix("-(").and_then(|s| s.strip_suffix(")")) {
+                    Code(stripped.to_string())
+                } else {
+                    Code(format!("-({})", c))
+                }
+            },
         }
     }
 }
