@@ -55,34 +55,48 @@ where
         self
     }
 
+    /// Get the aggregated axis coordinates for a series and hue.
+    ///
+    /// Returns `None` if the combination is absent or excluded by `with_filter`.
+    pub fn point(&self, df: &DataFrame<Row>, series: &GroupKey, hue: &HueKey) -> Option<Cs> {
+        let grouped = df.clone().group_by(|row| (self.series_selector)(row));
+        let gi = grouped.keys().iter().position(|key| key == series)?;
+        self.points_by_hue(&grouped, gi)
+            .into_iter()
+            .find(|(key, _, _)| key == hue)
+            .map(|(_, x, y)| Cs::Axis(x, y))
+    }
+
+    fn points_by_hue(&self, grouped: &GroupedFrame<Row, GroupKey>, gi: usize) -> Vec<(HueKey, f64, f64)> {
+        let subgroup = grouped.subgroup_by(gi, |row| (self.hue_selector)(row));
+        let x_summary = subgroup.summarize_by_group(&self.x_selector, self.aggregation);
+        let y_summary = subgroup.summarize_by_group(&self.y_selector, self.aggregation);
+
+        let mut points: Vec<_> = x_summary
+            .keys
+            .into_iter()
+            .zip(x_summary.centers)
+            .zip(y_summary.centers)
+            .map(|((hue, x), y)| (hue, x, y))
+            .filter(|(hue, x, y)| {
+                if let Some(filter) = &self.agg_filter {
+                    filter(hue.clone(), *x, *y)
+                } else {
+                    true
+                }
+            })
+            .collect();
+        points.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        points
+    }
+
     pub fn build_axis(&self, df: &DataFrame<Row>) -> Axis {
         let grouped = df.clone().group_by(|row| (self.series_selector)(row));
         let mut series_groups: Vec<(GroupKey, Vec<Cs>)> = Vec::new();
 
         for gi in 0..grouped.num_groups() {
             let series_key = grouped.keys()[gi].clone();
-            let subgroup = grouped.subgroup_by(gi, |row| (self.hue_selector)(row));
-            let x_summary = subgroup.summarize_by_group(&self.x_selector, self.aggregation);
-            let y_summary = subgroup.summarize_by_group(&self.y_selector, self.aggregation);
-
-            let mut points_by_hue: Vec<(HueKey, f64, f64)> = x_summary
-                .keys
-                .iter()
-                .cloned()
-                .zip(x_summary.centers.iter().copied())
-                .zip(y_summary.centers.iter().copied())
-                .map(|((hue, x), y)| (hue, x, y))
-                .filter(|(hue, x, y)| {
-                    if let Some(filter) = &self.agg_filter {
-                        filter(hue.clone(), *x, *y)
-                    } else {
-                        true
-                    }
-                })
-                .collect();
-            points_by_hue.sort_by(|a, b| (a.0).partial_cmp(&b.0).unwrap());
-
-            let coordinates = points_by_hue
+            let coordinates = self.points_by_hue(&grouped, gi)
                 .into_iter()
                 .map(|(_, x, y)| Cs::Plain(x, y))
                 .collect();

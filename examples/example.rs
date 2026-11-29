@@ -128,7 +128,7 @@ fn power(df: &DataFrame<Record>) {
 }
 
 fn zplot(df: &DataFrame<Record>) {
-    let mut ax = ZPlot::new(
+    let plot = ZPlot::new(
             |r: &Record| r.threads,
             |r| OrderedFloat(r.powercap),
             |r| r.gflop_s(),
@@ -136,8 +136,10 @@ fn zplot(df: &DataFrame<Record>) {
             AggregationMode::Quartiles,
             "GFLOP/s",
             "GFLOP/J",
-        )
-        .build_axis(df);
+        );
+    let point = plot.point(df, &1, &OrderedFloat(0.0)).unwrap();
+    let mut ax = plot.build_axis(df)
+        .label(point, "point", None);
 
     ax.style.title = Some("ZPlot example".to_string());
     ax.style.xmin = Some(0.0);
