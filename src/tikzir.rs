@@ -202,7 +202,10 @@ impl Axis {
         let mut res = String::new();
         res.push_str("\\begin{axis}");
 
-        let options = self.style.render();
+        let mut options = self.style.render();
+        if self.data.iter().any(|e| matches!(e, AxisElement::Node { .. })) {
+            options.push("set layers".into());
+        }
         if !options.is_empty() {
             res.push('[');
             res.push_str(&options.into_iter()
@@ -255,11 +258,12 @@ impl AxisElement {
         match self {
             Node { style, at, label } => {
                 let style = style.render();
-                if style.is_empty() {
+                let draw = if style.is_empty() {
                     format!("\\draw {} node {{{}}};", at.render(), label)
                 } else {
                     format!("\\draw {} node[{}] {{{}}};", at.render(), style.join(","), label)
-                }
+                };
+                format!("\\begin{{pgfonlayer}}{{axis foreground}}{draw}\\end{{pgfonlayer}}")
             }
             Draw { style, from, to } => {
                 let style = style.render();
