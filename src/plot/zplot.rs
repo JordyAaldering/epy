@@ -1,4 +1,4 @@
-use std::hash::Hash;
+use std::{collections::HashSet, hash::Hash};
 
 use crate::{data::*, plot::*, tikzir::*};
 
@@ -53,6 +53,23 @@ where
     pub fn with_filter(mut self, filter: impl Fn(HueKey, f64, f64) -> bool + 'static) -> Self {
         self.agg_filter = Some(Box::new(filter));
         self
+    }
+
+    /// Get the unique hues present in the data frame, after filtering.
+    pub fn hues(&self, df: &DataFrame<Row>) -> Vec<HueKey> {
+        let grouped = df.clone()
+            .group_by(|row| (self.series_selector)(row));
+
+        let mut hues = HashSet::new();
+        for gi in 0..grouped.num_groups() {
+            for (hue, _, _) in self.points_by_hue(&grouped, gi) {
+                hues.insert(hue);
+            }
+        }
+
+        let mut hues: Vec<_> = hues.into_iter().collect();
+        hues.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        hues
     }
 
     /// Get the aggregated axis coordinates for a series and hue.
