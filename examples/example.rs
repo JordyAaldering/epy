@@ -100,7 +100,7 @@ fn ipc(df: &DataFrame<Record>) {
             "runtimecolor",
         )
         .build_axis()
-        .label(Cs::Axis(5.0, 0.35), "Hello, world!")
+        .label(Cs::Axis(5.0, 0.35), "Hello, world!", Anchor::SouthEast, 0.0)
         .area(Cs::Axis(5.5, 0.0), Cs::Axis(12.5, 1.0), Some("purple!30"));
 
     ax.style.filter_xticks(|i| filter_stride(i, 4, 1));
@@ -139,7 +139,7 @@ fn zplot(df: &DataFrame<Record>) {
         );
     let point = plot.point(df, &1, &OrderedFloat(0.0)).unwrap();
     let mut ax = plot.build_axis(df)
-        .label_at(point, "point", Anchor::South, Dimension::ZERO);
+        .label(point, "point", Anchor::South, 0.0);
 
     ax.style.title = Some("ZPlot example".to_string());
     ax.style.xmin = Some(0.0);

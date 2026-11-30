@@ -2,8 +2,6 @@
 use derive_builder::Builder;
 use ordermap::{OrderMap, ordermap};
 
-use crate::tikzir::Dimension::Pt;
-
 #[derive(Clone, Debug)]
 pub struct TikzPicture {
     ax0: Axis,
@@ -156,33 +154,21 @@ pub struct Axis {
 }
 
 impl Axis {
-    pub fn label<S>(mut self, at: Cs, label: S) -> Self
+    pub fn label<S, D>(mut self, at: Cs, label: S, anchor: Anchor, offset: D) -> Self
     where
         S: Into<String>,
+        D: Into<Dimension>,
     {
-        let style = StyleBuilder::default()
-            // .anchor(Anchor::SouthWest)
-            .inner_xsep(Dimension::Em(0.0))
-            .inner_ysep(Dimension::Em(0.1))
-            .build()
-            .unwrap();
-        self.data.push(AxisElement::Node { style, at, label: label.into() });
-        self
-    }
-
-    pub fn label_at<S>(mut self, at: Cs, label: S, anchor: Anchor, offset: Dimension) -> Self
-    where
-        S: Into<String>,
-    {
+        let offset: Dimension = offset.into();
         let (offset_x, offset_y) = match anchor {
-            Anchor::North => (offset, Dimension::Pt(0.0)),
-            Anchor::East => (Dimension::Pt(0.0), offset),
-            Anchor::South => (-offset, Dimension::Pt(0.0)),
-            Anchor::West => (Dimension::Pt(0.0), -offset),
-            Anchor::NorthEast | Anchor::OuterNorthEast => (offset.clone(), offset),
+            Anchor::North => (Dimension::Pt(0.0), -offset),
+            Anchor::East => (-offset, Dimension::Pt(0.0)),
+            Anchor::South => (Dimension::Pt(0.0), offset),
+            Anchor::West => (offset, Dimension::Pt(0.0)),
+            Anchor::NorthEast | Anchor::OuterNorthEast => (-offset.clone(), -offset),
             Anchor::NorthWest | Anchor::OuterNorthWest => (offset.clone(), -offset),
             Anchor::SouthEast | Anchor::OuterSouthEast => (-offset.clone(), offset),
-            Anchor::SouthWest | Anchor::OuterSouthWest => (-offset.clone(), -offset),
+            Anchor::SouthWest | Anchor::OuterSouthWest => (offset.clone(), offset),
         };
 
         let style = StyleBuilder::default()
@@ -956,6 +942,60 @@ impl Cs {
     }
 }
 
+impl std::ops::Add for Cs {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        match (self, rhs) {
+            (Self::Plain(x1, y1), Self::Plain(x2, y2)) => Self::Plain(x1 + x2, y1 + y2),
+            (Self::Axis(x1, y1), Self::Axis(x2, y2)) => Self::Axis(x1 + x2, y1 + y2),
+            (Self::RelAxis(x1, y1), Self::RelAxis(x2, y2)) => Self::RelAxis(x1 + x2, y1 + y2),
+            (Self::Code(s1), Self::Code(s2)) => Self::Code(format!("({s1})+({s2})")),
+            _ => panic!("Cannot add two coordinates of a different coordinate space"),
+        }
+    }
+}
+
+impl std::ops::Add<(f64, f64)> for Cs {
+    type Output = Self;
+
+    fn add(self, (x2, y2): (f64, f64)) -> Self::Output {
+        match self {
+            Self::Plain(x1, y1) => Self::Plain(x1 + x2, y1 + y2),
+            Self::Axis(x1, y1) => Self::Axis(x1 + x2, y1 + y2),
+            Self::RelAxis(x1, y1) => Self::RelAxis(x1 + x2, y1 + y2),
+            Self::Code(_) => unimplemented!(),
+        }
+    }
+}
+
+impl std::ops::Sub for Cs {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        match (self, rhs) {
+            (Self::Plain(x1, y1), Self::Plain(x2, y2)) => Self::Plain(x1 - x2, y1 - y2),
+            (Self::Axis(x1, y1), Self::Axis(x2, y2)) => Self::Axis(x1 - x2, y1 - y2),
+            (Self::RelAxis(x1, y1), Self::RelAxis(x2, y2)) => Self::RelAxis(x1 - x2, y1 - y2),
+            (Self::Code(s1), Self::Code(s2)) => Self::Code(format!("({s1})-({s2})")),
+            _ => panic!("Cannot add two coordinates of a different coordinate space"),
+        }
+    }
+}
+
+impl std::ops::Sub<(f64, f64)> for Cs {
+    type Output = Self;
+
+    fn sub(self, (x2, y2): (f64, f64)) -> Self::Output {
+        match self {
+            Self::Plain(x1, y1) => Self::Plain(x1 - x2, y1 - y2),
+            Self::Axis(x1, y1) => Self::Axis(x1 - x2, y1 - y2),
+            Self::RelAxis(x1, y1) => Self::RelAxis(x1 - x2, y1 - y2),
+            Self::Code(_) => unimplemented!(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Scaling {
     #[default]
@@ -1153,8 +1193,6 @@ pub enum Dimension {
 }
 
 impl Dimension {
-    pub const ZERO: Self = Pt(0.0);
-
     pub fn render(&self) -> String {
         use Dimension::*;
         match self {
@@ -1171,6 +1209,12 @@ impl Dimension {
             Ex(v) => format!("{}ex", v),
             Code(c) => c.clone(),
         }
+    }
+}
+
+impl From<f64> for Dimension {
+    fn from(value: f64) -> Self {
+        Self::Pt(value)
     }
 }
 
